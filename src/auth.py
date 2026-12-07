@@ -66,7 +66,7 @@ def render_auth_screen(supabase, redirect_url="https://guruteja03-campusguru-app
                 )
                 st.markdown(
                     f"""
-                    <a href="{oauth_res.url}" target="_blank" style="
+                    <a href="{oauth_res.url}" target="_top" style="
                         display: block;
                         width: 100%;
                         text-align: center;

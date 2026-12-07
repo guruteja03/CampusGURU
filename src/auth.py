@@ -72,13 +72,12 @@ def render_auth_screen(
             unsafe_allow_html=True,
         )
 
-        # Only generate a PKCE code_verifier once per session when there is no active ?code= callback
         if "code" not in st.query_params:
             try:
                 oauth_url = _get_google_oauth_url(supabase, redirect_url)
                 st.markdown(
                     f"""
-                    <a href="{oauth_url}" target="_top" style="
+                    <a href="{oauth_url}" target="_blank" rel="noopener noreferrer" style="
                         display: block;
                         width: 100%;
                         text-align: center;

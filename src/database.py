@@ -140,3 +140,51 @@ def get_all_documents(supabase, user_id=None):
         docs[doc_id]["chunk_count"] += 1
 
     return list(docs.values())
+
+
+def create_chat_session(supabase, user_id: str, title: str = "New Chat") -> str:
+    res = (
+        supabase
+        .table("chat_sessions")
+        .insert({"user_id": user_id, "title": title[:60]})
+        .execute()
+    )
+    return res.data[0]["id"]
+
+
+def get_user_chat_sessions(supabase, user_id: str):
+    res = (
+        supabase
+        .table("chat_sessions")
+        .select("id, title, updated_at")
+        .eq("user_id", user_id)
+        .order("updated_at", desc=True)
+        .execute()
+    )
+    return res.data or []
+
+
+def get_session_messages(supabase, session_id: str):
+    res = (
+        supabase
+        .table("chat_messages")
+        .select("role, content")
+        .eq("session_id", session_id)
+        .order("created_at", desc=False)
+        .execute()
+    )
+    return res.data or []
+
+
+def save_chat_message(supabase, session_id: str, user_id: str, role: str, content: str):
+    supabase.table("chat_messages").insert({
+        "session_id": session_id,
+        "user_id": user_id,
+        "role": role,
+        "content": content,
+    }).execute()
+    supabase.table("chat_sessions").update({"updated_at": "now()"}).eq("id", session_id).execute()
+
+
+def delete_chat_session(supabase, session_id: str, user_id: str):
+    supabase.table("chat_sessions").delete().eq("id", session_id).eq("user_id", user_id).execute()

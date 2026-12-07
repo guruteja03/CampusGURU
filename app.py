@@ -14,6 +14,11 @@ from src.database import (
     prepare_document_records,
     search_similar_chunks,
     get_all_documents,
+    create_chat_session,
+    get_user_chat_sessions,
+    get_session_messages,
+    save_chat_message,
+    delete_chat_session,
 )
 
 # --------------------------------
@@ -300,6 +305,9 @@ st.markdown(
 if "messages" not in st.session_state:
     st.session_state.messages = []
 
+if "current_session_id" not in st.session_state:
+    st.session_state.current_session_id = None
+
 supabase = get_supabase_client()
 
 # Gatekeeper: blocks app below this line until user logs in
@@ -350,8 +358,41 @@ with st.sidebar:
     st.metric("Chat Messages", len(st.session_state.messages))
 
     st.divider()
-    if st.button("🗑️ Clear Chat History", use_container_width=True):
+    st.markdown("**💬 Chat History**")
+
+    if st.button("➕ New Chat", use_container_width=True):
+        st.session_state.current_session_id = None
         st.session_state.messages = []
+        st.rerun()
+
+    try:
+        chat_sessions = get_user_chat_sessions(supabase, user_id)
+    except Exception:
+        chat_sessions = []
+
+    if chat_sessions:
+        for chat in chat_sessions:
+            col_open, col_del = st.columns([4, 1])
+            with col_open:
+                label = chat["title"] if len(chat["title"]) <= 24 else f"{chat['title'][:24]}..."
+                if st.button(label, key=f"open_chat_{chat['id']}", use_container_width=True):
+                    st.session_state.current_session_id = chat["id"]
+                    st.session_state.messages = get_session_messages(supabase, chat["id"])
+                    st.rerun()
+            with col_del:
+                if st.button("🗑️", key=f"del_chat_{chat['id']}", use_container_width=True):
+                    delete_chat_session(supabase, chat["id"], user_id)
+                    if st.session_state.current_session_id == chat["id"]:
+                        st.session_state.current_session_id = None
+                        st.session_state.messages = []
+                    st.rerun()
+    else:
+        st.caption("No saved chats yet.")
+
+    st.divider()
+    if st.button("🗑️ Clear Current Chat", use_container_width=True):
+        st.session_state.messages = []
+        st.session_state.current_session_id = None
         st.rerun()
 
     if st.button("🚪 Logout", use_container_width=True):
@@ -419,6 +460,13 @@ with tab_chat:
     prompt = st.chat_input("Ask a question about your college documents...")
 
     if prompt:
+        if st.session_state.current_session_id is None:
+            st.session_state.current_session_id = create_chat_session(
+                supabase, user_id, prompt
+            )
+
+        session_id = st.session_state.current_session_id
+        save_chat_message(supabase, session_id, user_id, "user", prompt)
         st.session_state.messages.append({"role": "user", "content": prompt})
 
         with st.chat_message("user"):
@@ -507,9 +555,11 @@ Current question:
                             if index < len(sources) - 1:
                                 st.divider()
 
+            save_chat_message(supabase, session_id, user_id, "assistant", answer)
             st.session_state.messages.append(
                 {"role": "assistant", "content": answer, "sources": sources}
             )
+            st.rerun()
 
         except Exception as error:
             error_message = "Sorry, something went wrong while generating your answer."

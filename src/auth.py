@@ -6,6 +6,17 @@ def init_auth_state():
         st.session_state.user = None
 
 
+def restore_session(supabase):
+    """Restores persisted Supabase session across browser refreshes."""
+    if st.session_state.user is None:
+        try:
+            session_res = supabase.auth.get_session()
+            if session_res and session_res.user:
+                st.session_state.user = session_res.user
+        except Exception:
+            pass
+
+
 def handle_oauth_callback(supabase):
     """Exchanges Google OAuth ?code= using the disk-persisted PKCE code_verifier."""
     if "error_description" in st.query_params:
@@ -156,6 +167,7 @@ def render_auth_screen(supabase, redirect_url="http://localhost:8501"):
 def require_auth(supabase):
     """Blocks main app execution until the user logs in."""
     init_auth_state()
+    restore_session(supabase)
     handle_oauth_callback(supabase)
 
     if st.session_state.user is None:
@@ -170,4 +182,5 @@ def logout_user(supabase):
     supabase.auth.sign_out()
     st.session_state.user = None
     st.session_state.messages = []
+    st.session_state.current_session_id = None
     st.rerun()

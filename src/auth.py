@@ -4,6 +4,8 @@ import streamlit as st
 def init_auth_state():
     if "user" not in st.session_state:
         st.session_state.user = None
+    if "google_oauth_url" not in st.session_state:
+        st.session_state.google_oauth_url = None
 
 
 def restore_session(supabase):
@@ -18,7 +20,7 @@ def restore_session(supabase):
 
 
 def handle_oauth_callback(supabase):
-    """Exchanges Google OAuth ?code= using the disk-persisted PKCE code_verifier."""
+    """Exchanges Google OAuth ?code= using the persisted PKCE code_verifier."""
     if "error_description" in st.query_params:
         st.error(f"Google Sign-In Error: {st.query_params['error_description']}")
         st.query_params.clear()
@@ -30,6 +32,7 @@ def handle_oauth_callback(supabase):
                 {"auth_code": st.query_params["code"]}
             )
             st.session_state.user = auth_res.user
+            st.session_state.google_oauth_url = None
             st.query_params.clear()
             st.rerun()
         except Exception as e:
@@ -37,7 +40,21 @@ def handle_oauth_callback(supabase):
             st.query_params.clear()
 
 
-def render_auth_screen(supabase, redirect_url="https://guruteja03-campusguru-app-q65ytv.streamlit.app/"):
+def _get_google_oauth_url(supabase, redirect_url):
+    if st.session_state.google_oauth_url is None:
+        oauth_res = supabase.auth.sign_in_with_oauth(
+            {
+                "provider": "google",
+                "options": {"redirect_to": redirect_url},
+            }
+        )
+        st.session_state.google_oauth_url = oauth_res.url
+    return st.session_state.google_oauth_url
+
+
+def render_auth_screen(
+    supabase, redirect_url="https://guruteja03-campusguru-app-q65ytv.streamlit.app/"
+):
     """Renders the ZAY-G themed Login, Register, Reset, and Google Sign-In UI."""
     _, center_col, _ = st.columns([1, 1.4, 1])
 
@@ -55,18 +72,13 @@ def render_auth_screen(supabase, redirect_url="https://guruteja03-campusguru-app
             unsafe_allow_html=True,
         )
 
-        # Only generate a new PKCE code_verifier when there is no active ?code= callback
+        # Only generate a PKCE code_verifier once per session when there is no active ?code= callback
         if "code" not in st.query_params:
             try:
-                oauth_res = supabase.auth.sign_in_with_oauth(
-                    {
-                        "provider": "google",
-                        "options": {"redirect_to": redirect_url},
-                    }
-                )
+                oauth_url = _get_google_oauth_url(supabase, redirect_url)
                 st.markdown(
                     f"""
-                    <a href="{oauth_res.url}" target="_blankgit" style="
+                    <a href="{oauth_url}" target="_top" style="
                         display: block;
                         width: 100%;
                         text-align: center;
@@ -181,6 +193,7 @@ def logout_user(supabase):
     """Signs out the user and clears session state."""
     supabase.auth.sign_out()
     st.session_state.user = None
+    st.session_state.google_oauth_url = None
     st.session_state.messages = []
     st.session_state.current_session_id = None
     st.rerun()

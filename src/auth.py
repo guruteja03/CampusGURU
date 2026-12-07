@@ -67,7 +67,7 @@ def render_auth_screen(
                 )
                 st.markdown(
                     f"""
-                    <a href="{oauth_res.url}" target="_top" style="
+                    <a href="{oauth_res.url}" target="_blank" style="
                         display: block;
                         width: 100%;
                         text-align: center;

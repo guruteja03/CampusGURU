@@ -37,7 +37,7 @@ def handle_oauth_callback(supabase):
             st.query_params.clear()
 
 
-def render_auth_screen(supabase, redirect_url="http://localhost:8501"):
+def render_auth_screen(supabase, redirect_url="https://guruteja03-campusguru-app-q65ytv.streamlit.app/"):
     """Renders the ZAY-G themed Login, Register, Reset, and Google Sign-In UI."""
     _, center_col, _ = st.columns([1, 1.4, 1])
 

@@ -4,3 +4,4 @@ google-genai
 sentence-transformers
 pypdf
 pillow
+pymupdf

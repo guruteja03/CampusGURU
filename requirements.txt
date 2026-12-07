@@ -6,3 +6,4 @@ pypdf
 pillow
 pymupdf
 langchain-text-splitters
+extra-streamlit-components

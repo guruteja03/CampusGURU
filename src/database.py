@@ -1,41 +1,50 @@
-import json
 import streamlit as st
+import extra_streamlit_components as stx
 from supabase import create_client, ClientOptions
 from supabase.lib.client_options import SyncSupportedStorage
 
 
 class SessionAuthStorage(SyncSupportedStorage):
-    """Stores PKCE code_verifier in Streamlit's per-session state instead of a shared disk file."""
 
     def __init__(self):
-        if "_supabase_auth_storage" not in st.session_state:
-            st.session_state["_supabase_auth_storage"] = {}
-
-    def _read(self) -> dict:
-        storage = st.session_state.get("_supabase_auth_storage")
-        return storage if isinstance(storage, dict) else {}
-
-    def _write(self, data: dict) -> None:
-        st.session_state["_supabase_auth_storage"] = data
+        self.cookie_manager = stx.CookieManager(
+            key="campusguru_auth_cookies"
+        )
 
     def get_item(self, key: str):
-        return self._read().get(key)
+        return self.cookie_manager.get(key)
 
     def set_item(self, key: str, value: str) -> None:
-        data = dict(self._read())
-        data[key] = value
-        self._write(data)
+        self.cookie_manager.set(
+            key,
+            value,
+            key=f"campusguru_set_{key}",
+            path="/",
+            max_age=60 * 60 * 24 * 30,
+            same_site="lax",
+            secure=True
+        )
 
     def remove_item(self, key: str) -> None:
-        data = dict(self._read())
-        data.pop(key, None)
-        self._write(data)
+        self.cookie_manager.set(
+            key,
+            "",
+            key=f"campusguru_remove_{key}",
+            path="/",
+            max_age=0
+        )
 
 
 def get_supabase_client():
     url = st.secrets["SUPABASE_URL"]
     key = st.secrets["SUPABASE_SECRET_KEY"]
-    options = ClientOptions(storage=SessionAuthStorage())
+
+    options = ClientOptions(
+        storage=SessionAuthStorage(),
+        auto_refresh_token=True,
+        persist_session=True
+    )
+
     return create_client(url, key, options=options)
 
 

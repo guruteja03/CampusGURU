@@ -1,40 +1,33 @@
 import json
-import os
-import tempfile
 import streamlit as st
 from supabase import create_client, ClientOptions
 from supabase.lib.client_options import SyncSupportedStorage
 
 
-class FileAuthStorage(SyncSupportedStorage):
-    """Persists PKCE code_verifier across full-page OAuth redirects in Streamlit."""
+class SessionAuthStorage(SyncSupportedStorage):
+    """Stores PKCE code_verifier in Streamlit's per-session state instead of a shared disk file."""
 
     def __init__(self):
-        self.filepath = os.path.join(tempfile.gettempdir(), "campusguru_pkce.json")
+        if "_supabase_auth_storage" not in st.session_state:
+            st.session_state["_supabase_auth_storage"] = {}
 
     def _read(self) -> dict:
-        if os.path.exists(self.filepath):
-            try:
-                with open(self.filepath, "r", encoding="utf-8") as f:
-                    return json.load(f)
-            except Exception:
-                return {}
-        return {}
+        storage = st.session_state.get("_supabase_auth_storage")
+        return storage if isinstance(storage, dict) else {}
 
     def _write(self, data: dict) -> None:
-        with open(self.filepath, "w", encoding="utf-8") as f:
-            json.dump(data, f)
+        st.session_state["_supabase_auth_storage"] = data
 
     def get_item(self, key: str):
         return self._read().get(key)
 
     def set_item(self, key: str, value: str) -> None:
-        data = self._read()
+        data = dict(self._read())
         data[key] = value
         self._write(data)
 
     def remove_item(self, key: str) -> None:
-        data = self._read()
+        data = dict(self._read())
         data.pop(key, None)
         self._write(data)
 
@@ -42,7 +35,7 @@ class FileAuthStorage(SyncSupportedStorage):
 def get_supabase_client():
     url = st.secrets["SUPABASE_URL"]
     key = st.secrets["SUPABASE_SECRET_KEY"]
-    options = ClientOptions(storage=FileAuthStorage())
+    options = ClientOptions(storage=SessionAuthStorage())
     return create_client(url, key, options=options)
 
 

@@ -1,3 +1,4 @@
+
 import streamlit as st
 
 
@@ -7,7 +8,7 @@ def init_auth_state():
 
 
 def restore_session(supabase):
-    """Restores persisted Supabase session across browser refreshes."""
+    """Restores persisted Supabase session."""
     if st.session_state.user is None:
         try:
             session_res = supabase.auth.get_session()
@@ -17,30 +18,8 @@ def restore_session(supabase):
             pass
 
 
-def handle_oauth_callback(supabase):
-    """Exchanges Google OAuth ?code= for a session."""
-    if "error_description" in st.query_params:
-        st.error(f"Google Sign-In Error: {st.query_params['error_description']}")
-        st.query_params.clear()
-        return
-
-    if "code" in st.query_params and st.session_state.user is None:
-        try:
-            auth_res = supabase.auth.exchange_code_for_session(
-                {"auth_code": st.query_params["code"]}
-            )
-            st.session_state.user = auth_res.user
-            st.query_params.clear()
-            st.rerun()
-        except Exception as e:
-            st.error(f"OAuth callback error: {e}")
-            st.query_params.clear()
-
-
-def render_auth_screen(
-    supabase, redirect_url="https://guruteja03-campusguru-app-q65ytv.streamlit.app/"
-):
-    """Renders the ZAY-G themed Login, Register, Reset, and Google Sign-In UI."""
+def render_auth_screen(supabase):
+    """Renders the CampusGURU Login, Register, and Reset Password UI."""
     _, center_col, _ = st.columns([1, 1.4, 1])
 
     with center_col:
@@ -57,42 +36,6 @@ def render_auth_screen(
             unsafe_allow_html=True,
         )
 
-        if "code" not in st.query_params:
-            try:
-                oauth_res = supabase.auth.sign_in_with_oauth(
-                    {
-                        "provider": "google",
-                        "options": {"redirect_to": redirect_url},
-                    }
-                )
-                st.markdown(
-                    f"""
-                    <a href="{oauth_res.url}" target="_blank" style="
-                        display: block;
-                        width: 100%;
-                        text-align: center;
-                        background: #FFFFFF;
-                        color: #1E293B;
-                        border: 1px solid #CBD5E1;
-                        border-radius: 12px;
-                        padding: 10px 16px;
-                        font-weight: 600;
-                        font-size: 15px;
-                        text-decoration: none;
-                        box-shadow: 0 2px 6px rgba(0,0,0,0.04);
-                        margin-bottom: 6px;
-                    ">🌐 Continue with Google</a>
-                    """,
-                    unsafe_allow_html=True,
-                )
-            except Exception as e:
-                st.error(f"Google Sign-In setup error: {e}")
-
-        st.markdown(
-            "<p style='text-align:center; color:#64748b; font-size:13px; margin:10px 0;'>— or continue with email —</p>",
-            unsafe_allow_html=True,
-        )
-
         tab_login, tab_register, tab_reset = st.tabs(
             ["🔑 Login", "📝 Create Account", "🔄 Reset Password"]
         )
@@ -100,7 +43,9 @@ def render_auth_screen(
         with tab_login:
             with st.form("login_form"):
                 email = st.text_input("Email", placeholder="student@college.edu")
-                password = st.text_input("Password", type="password", placeholder="••••••••")
+                password = st.text_input(
+                    "Password", type="password", placeholder="••••••••"
+                )
                 submitted = st.form_submit_button(
                     "Sign In", type="primary", use_container_width=True
                 )
@@ -120,12 +65,18 @@ def render_auth_screen(
 
         with tab_register:
             with st.form("register_form"):
-                new_email = st.text_input("Email Address", placeholder="student@college.edu")
+                new_email = st.text_input(
+                    "Email Address", placeholder="student@college.edu"
+                )
                 new_password = st.text_input(
-                    "Create Password (min 6 chars)", type="password", placeholder="••••••••"
+                    "Create Password (min 6 chars)",
+                    type="password",
+                    placeholder="••••••••",
                 )
                 confirm_password = st.text_input(
-                    "Confirm Password", type="password", placeholder="••••••••"
+                    "Confirm Password",
+                    type="password",
+                    placeholder="••••••••",
                 )
                 reg_submitted = st.form_submit_button(
                     "Create Account", type="primary", use_container_width=True
@@ -143,13 +94,17 @@ def render_auth_screen(
                             supabase.auth.sign_up(
                                 {"email": new_email, "password": new_password}
                             )
-                            st.success("Account created! Switch to the Login tab to sign in.")
+                            st.success(
+                                "Account created! Switch to the Login tab to sign in."
+                            )
                         except Exception as e:
                             st.error(f"Registration failed: {e}")
 
         with tab_reset:
             with st.form("reset_form"):
-                reset_email = st.text_input("Registered Email", placeholder="student@college.edu")
+                reset_email = st.text_input(
+                    "Registered Email", placeholder="student@college.edu"
+                )
                 reset_submitted = st.form_submit_button(
                     "Send Password Reset Link", use_container_width=True
                 )
@@ -169,7 +124,6 @@ def require_auth(supabase):
     """Blocks main app execution until the user logs in."""
     init_auth_state()
     restore_session(supabase)
-    handle_oauth_callback(supabase)
 
     if st.session_state.user is None:
         render_auth_screen(supabase)

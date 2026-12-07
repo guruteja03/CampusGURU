@@ -1,17 +1,9 @@
 import streamlit as st
-from streamlit_cookies_controller import CookieController
-
-cookie_controller = CookieController()
-PKCE_COOKIE_KEY = "cg_pkce_verifier"
 
 
 def init_auth_state():
     if "user" not in st.session_state:
         st.session_state.user = None
-    if "google_oauth_url" not in st.session_state:
-        st.session_state.google_oauth_url = None
-    if "pkce_waited" not in st.session_state:
-        st.session_state.pkce_waited = False
 
 
 def restore_session(supabase):
@@ -25,85 +17,24 @@ def restore_session(supabase):
             pass
 
 
-def _save_pkce_verifier(supabase):
-    verifier = getattr(supabase.auth, "_pkce_code_verifier", None)
-    storage = getattr(supabase.auth, "_storage", None)
-    if not verifier and storage:
-        storage_key = getattr(supabase.auth, "_storage_key", "")
-        for key in ("supabase.auth.token-code-verifier", f"{storage_key}-code-verifier"):
-            if key:
-                val = storage.get_item(key)
-                if val:
-                    verifier = val
-                    break
-    if verifier:
-        cookie_controller.set(PKCE_COOKIE_KEY, verifier)
-
-
-def _restore_pkce_verifier(supabase):
-    verifier = cookie_controller.get(PKCE_COOKIE_KEY)
-    if not verifier:
-        return False
-    if hasattr(supabase.auth, "_pkce_code_verifier"):
-        supabase.auth._pkce_code_verifier = verifier
-    storage = getattr(supabase.auth, "_storage", None)
-    if storage and hasattr(storage, "set_item"):
-        storage.set_item("supabase.auth.token-code-verifier", verifier)
-        storage_key = getattr(supabase.auth, "_storage_key", None)
-        if storage_key:
-            storage.set_item(f"{storage_key}-code-verifier", verifier)
-    return True
-
-
-def _clear_pkce_verifier():
-    try:
-        cookie_controller.remove(PKCE_COOKIE_KEY)
-    except Exception:
-        pass
-
-
 def handle_oauth_callback(supabase):
-    """Exchanges Google OAuth ?code= using the cookie-persisted PKCE code_verifier."""
+    """Exchanges Google OAuth ?code= for a session."""
     if "error_description" in st.query_params:
         st.error(f"Google Sign-In Error: {st.query_params['error_description']}")
-        _clear_pkce_verifier()
         st.query_params.clear()
         return
 
     if "code" in st.query_params and st.session_state.user is None:
-        restored = _restore_pkce_verifier(supabase)
-        if not restored and not st.session_state.pkce_waited:
-            st.session_state.pkce_waited = True
-            st.rerun()
-
         try:
             auth_res = supabase.auth.exchange_code_for_session(
                 {"auth_code": st.query_params["code"]}
             )
             st.session_state.user = auth_res.user
-            st.session_state.google_oauth_url = None
-            st.session_state.pkce_waited = False
-            _clear_pkce_verifier()
             st.query_params.clear()
             st.rerun()
         except Exception as e:
             st.error(f"OAuth callback error: {e}")
-            st.session_state.pkce_waited = False
-            _clear_pkce_verifier()
             st.query_params.clear()
-
-
-def _get_google_oauth_url(supabase, redirect_url):
-    if st.session_state.google_oauth_url is None:
-        oauth_res = supabase.auth.sign_in_with_oauth(
-            {
-                "provider": "google",
-                "options": {"redirect_to": redirect_url},
-            }
-        )
-        _save_pkce_verifier(supabase)
-        st.session_state.google_oauth_url = oauth_res.url
-    return st.session_state.google_oauth_url
 
 
 def render_auth_screen(
@@ -128,10 +59,15 @@ def render_auth_screen(
 
         if "code" not in st.query_params:
             try:
-                oauth_url = _get_google_oauth_url(supabase, redirect_url)
+                oauth_res = supabase.auth.sign_in_with_oauth(
+                    {
+                        "provider": "google",
+                        "options": {"redirect_to": redirect_url},
+                    }
+                )
                 st.markdown(
                     f"""
-                    <a href="{oauth_url}" target="_blank" rel="noopener noreferrer" style="
+                    <a href="{oauth_res.url}" target="_top" style="
                         display: block;
                         width: 100%;
                         text-align: center;
@@ -246,9 +182,6 @@ def logout_user(supabase):
     """Signs out the user and clears session state."""
     supabase.auth.sign_out()
     st.session_state.user = None
-    st.session_state.google_oauth_url = None
-    st.session_state.pkce_waited = False
-    _clear_pkce_verifier()
     st.session_state.messages = []
     st.session_state.current_session_id = None
     st.rerun()

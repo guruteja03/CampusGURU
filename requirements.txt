@@ -6,4 +6,3 @@ pypdf
 pillow
 pymupdf
 langchain-text-splitters
-streamlit-cookies-controller
